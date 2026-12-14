@@ -1,0 +1,12 @@
+.gradle/
+build/
+local.properties
+*.iml
+.idea/
+fstore.keystore
+build.log
+fstore.keystore
+fstore.keystore.b64
+data/
+*.b64
+.env
