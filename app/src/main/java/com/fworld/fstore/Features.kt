@@ -1,7 +1,6 @@
 package com.fworld.fstore
 
 import android.content.Context
-import android.content.Intent
 import android.content.SharedPreferences
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
@@ -97,16 +96,6 @@ object Recents {
         ids = (listOf(id) + ids.filter { it != id }).take(12)
         sp?.edit()?.putString("recent", ids.joinToString(","))?.apply()
     }
-}
-
-/** Системное окно «Поделиться» с названием, версией и разработчиком приложения. */
-fun shareApp(ctx: Context, a: AppItem) {
-    val send = Intent(Intent.ACTION_SEND).apply {
-        type = "text/plain"
-        putExtra(Intent.EXTRA_SUBJECT, a.name)
-        putExtra(Intent.EXTRA_TEXT, "${a.name} v${a.version} — в fStore\nРазработчик: @${a.owner}\nНайди его в магазине fStore by #fworld")
-    }
-    ctx.startActivity(Intent.createChooser(send, "Поделиться приложением").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
 }
 
 /** Считает частые тапы подряд: на N-м срабатывает пасхалка. */
@@ -255,4 +244,4 @@ private fun EggCenter() {
         Text("Версия ${BuildConfig.VERSION_NAME}", style = MaterialTheme.typography.bodyMedium, color = Color.White.copy(alpha = 0.6f))
         Text("Нажми, чтобы закрыть", style = MaterialTheme.typography.labelSmall, color = Color.White.copy(alpha = 0.4f))
     }
-}
+} 
