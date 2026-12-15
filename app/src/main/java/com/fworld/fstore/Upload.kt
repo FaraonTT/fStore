@@ -39,7 +39,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
 
-private const val LIMIT_TEXT = "300 МБ"
+private const val LIMIT_TEXT = "50 МБ"
 
 private suspend fun copyApk(ctx: Context, uri: Uri): Result<Pair<File, String>> = withContext(Dispatchers.IO) {
     runCatching {

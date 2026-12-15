@@ -337,7 +337,7 @@ class StoreVM(app: Application) : AndroidViewModel(app) {
     /** Грузит APK частями по 25 МБ (на файл в хранилище есть лимит). Возвращает число частей. */
     private suspend fun uploadApk(path: String, apk: File): Int {
         val total = apk.length()
-        require(total <= MAX_UPLOAD) { "APK больше 300 МБ" }
+        require(total <= MAX_UPLOAD) { "APK больше 50 МБ" }
         val parts = apkPartCount(total)
         val names = apkParts(path, parts)
         val done = mutableListOf<String>()

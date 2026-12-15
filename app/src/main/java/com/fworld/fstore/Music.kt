@@ -58,7 +58,7 @@ import java.io.File
 val MUSIC_EXT = listOf("mp3", "flac", "wav", "aac", "m4a", "ogg")
 
 /** Максимальный размер песни (хранится частями по 25 МБ, как и APK). */
-const val MAX_MUSIC = 100L * 1024 * 1024
+const val MAX_MUSIC = 50L * 1024 * 1024
 
 data class Track(
     val id: String,
@@ -132,7 +132,7 @@ object MusicStore {
             try {
                 require(title.isNotBlank()) { "Введите имя песни" }
                 val total = file.length()
-                require(total in 1..MAX_MUSIC) { "Файл больше 100 МБ" }
+                require(total in 1..MAX_MUSIC) { "Файл больше 50 МБ" }
                 val id = slug(title) + "-" + System.currentTimeMillis().toString(36)
                 val dir = "music/${me.id}"
                 val path = "$dir/$id.$ext"
@@ -309,7 +309,7 @@ private suspend fun copyMusic(ctx: Context, uri: Uri): Result<PickedMusic> = wit
         }
         val ext = name.substringAfterLast('.', "").lowercase()
         require(ext in MUSIC_EXT) { "Нужен файл: ${MUSIC_EXT.joinToString(", ")}" }
-        require(size <= MAX_MUSIC) { "Файл больше 100 МБ" }
+        require(size <= MAX_MUSIC) { "Файл больше 50 МБ" }
         if (size > 0) require(ctx.cacheDir.usableSpace > size + 50L * 1024 * 1024) { "Недостаточно свободного места на устройстве" }
         val f = File(ctx.cacheDir, "upload-music.$ext")
         var total = 0L
@@ -320,7 +320,7 @@ private suspend fun copyMusic(ctx: Context, uri: Uri): Result<PickedMusic> = wit
                     val n = i.read(b)
                     if (n < 0) break
                     total += n
-                    require(total <= MAX_MUSIC) { "Файл больше 100 МБ" }
+                    require(total <= MAX_MUSIC) { "Файл больше 50 МБ" }
                     o.write(b, 0, n)
                 }
             }

@@ -7,7 +7,7 @@ package com.fworld.fstore
 const val APK_PART = 25L * 1024 * 1024
 
 /** Максимальный размер загружаемого APK. */
-const val MAX_UPLOAD = 300L * 1024 * 1024
+const val MAX_UPLOAD = 50L * 1024 * 1024
 
 fun apkPartCount(total: Long): Int = ((total + APK_PART - 1) / APK_PART).toInt().coerceAtLeast(1)
 
