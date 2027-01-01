@@ -31,8 +31,10 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import android.graphics.BitmapFactory
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -116,8 +118,26 @@ fun UploadScreen(vm: StoreVM, target: String?, onTarget: (String?) -> Unit, onGo
     var apk by remember(target) { mutableStateOf<Pair<File, String>?>(null) }
     var apkError by remember(target) { mutableStateOf<String?>(null) }
 
+    // Страница приложения: категория, подкатегория, теги, ссылка и баннер.
+    var category by rememberSaveable(target) { mutableStateOf("app") }
+    var sub by rememberSaveable(target) { mutableStateOf("") }
+    var tagsRaw by rememberSaveable(target) { mutableStateOf("") }
+    var link by rememberSaveable(target) { mutableStateOf("") }
+    var banner by remember(target) { mutableStateOf<ByteArray?>(null) }
+    var savingMeta by remember(target) { mutableStateOf(false) }
+    val linkClean = cleanLink(link)
+    val linkError = link.isNotBlank() && linkClean == null
+    val metaNow = AppMeta(linkClean ?: "", category, sub, parseTags(tagsRaw))
+
     LaunchedEffect(target) {
-        mine.find { it.id == target }?.let { name = it.name }
+        mine.find { it.id == target }?.let { a ->
+            name = a.name
+            val m = MetaRepo.of(a.id)
+            category = m.category
+            sub = m.subcategory
+            tagsRaw = m.tags.joinToString(", ")
+            link = m.link
+        }
     }
 
     val apkLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
@@ -256,8 +276,97 @@ fun UploadScreen(vm: StoreVM, target: String?, onTarget: (String?) -> Unit, onGo
             }
         }
 
+        // ---------- Страница приложения: категория, теги, ссылка, баннер ----------
+        Card(
+            shape = RoundedCornerShape(24.dp),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
+        ) {
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text("Страница приложения", style = MaterialTheme.typography.titleMedium)
+                SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+                    listOf("app" to "Приложение", "game" to "Игра").forEachIndexed { i, (key, label) ->
+                        SegmentedButton(
+                            selected = category == key,
+                            onClick = {
+                                category = key
+                                if (sub !in subsFor(key)) sub = ""
+                            },
+                            shape = SegmentedButtonDefaults.itemShape(i, 2),
+                        ) { Text(label) }
+                    }
+                }
+                Text("Подкатегория", style = MaterialTheme.typography.labelLarge)
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    subsFor(category).forEach { s ->
+                        FilterChip(
+                            selected = sub == s,
+                            onClick = { sub = if (sub == s) "" else s },
+                            label = { Text(s) },
+                        )
+                    }
+                }
+                OutlinedTextField(
+                    value = tagsRaw,
+                    onValueChange = { tagsRaw = it.take(120) },
+                    label = { Text("Теги через запятую") },
+                    supportingText = { Text("${parseTags(tagsRaw).size}/8 · например: фото, утилиты, офлайн") },
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                OutlinedTextField(
+                    value = link,
+                    onValueChange = { link = it.take(200) },
+                    label = { Text("Ссылка (необязательно)") },
+                    placeholder = { Text("https://t.me/ваш_канал") },
+                    singleLine = true,
+                    isError = linkError,
+                    supportingText = { Text(if (linkError) "Нужна ссылка вида https://…" else "Например, ваш Telegram-канал или сайт") },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Text("Баннер (необязательно)", style = MaterialTheme.typography.labelLarge)
+                BannerPicker(
+                    banner,
+                    if (update) appBannerPath(me.id, target!!) else "",
+                    mine.find { it.id == target }?.updated ?: 0L,
+                    { banner = it },
+                    "Баннер приложения",
+                )
+                if (!MetaRepo.available) {
+                    Text(
+                        "Ссылка, подкатегория и теги заработают после выполнения SQL-миграции 003 (см. README).",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                if (update) {
+                    OutlinedButton(
+                        enabled = !savingMeta && !linkError && !vm.busy,
+                        modifier = Modifier.fillMaxWidth(),
+                        onClick = {
+                            val id = target ?: return@OutlinedButton
+                            savingMeta = true
+                            scope.launch {
+                                try {
+                                    MetaRepo.save(id, metaNow, me.id, banner)
+                                    banner = null
+                                    vm.message = "Страница приложения обновлена"
+                                } catch (e: Exception) {
+                                    vm.message = e.message ?: "Не удалось сохранить"
+                                } finally {
+                                    savingMeta = false
+                                }
+                            }
+                        },
+                    ) { Text(if (savingMeta) "Сохраняю…" else "Сохранить только страницу (без нового APK)") }
+                }
+            }
+        }
+
         val ready = apk != null && name.isNotBlank() && version.isNotBlank() &&
-            (update || icon != null) && !vm.busy
+            (update || icon != null) && !vm.busy && !linkError
         if (vm.busy) {
             Text(vm.stage, style = MaterialTheme.typography.titleSmall)
             LinearProgressIndicator(progress = { vm.progress }, modifier = Modifier.fillMaxWidth())
@@ -267,15 +376,43 @@ fun UploadScreen(vm: StoreVM, target: String?, onTarget: (String?) -> Unit, onGo
                 modifier = Modifier.fillMaxWidth(),
                 onClick = {
                     val f = apk!!.first
+                    // Значения запоминаем до отправки: после успеха поля формы очищаются.
+                    val metaSnap = metaNow
+                    val bannerSnap = banner
+                    val nameSnap = name.trim()
                     if (update) {
-                        vm.submitUpdate(target!!, name, version, whatsNew, icon, shots.toList(), f) {
-                            version = ""; whatsNew = ""; icon = null; apk = null; shots.clear()
+                        val appId = target!!
+                        vm.submitUpdate(appId, name, version, whatsNew, icon, shots.toList(), f) {
+                            version = ""; whatsNew = ""; icon = null; apk = null; shots.clear(); banner = null
                             vm.message = "Обновление отправлено на проверку"
+                            scope.launch {
+                                try {
+                                    MetaRepo.save(appId, metaSnap, me.id, bannerSnap)
+                                } catch (e: Exception) {
+                                    vm.message = e.message ?: "Страница приложения не сохранена"
+                                }
+                            }
                         }
                     } else {
                         vm.submitNew(name, version, shortDesc, desc, icon!!, shots.toList(), f) {
                             name = ""; version = ""; shortDesc = ""; desc = ""; icon = null; apk = null; shots.clear()
+                            tagsRaw = ""; link = ""; sub = ""; category = "app"; banner = null
                             vm.message = "Приложение отправлено на проверку"
+                            if (!metaSnap.isEmpty || bannerSnap != null) {
+                                // Новое приложение уже в каталоге (вызов идёт после обновления списка).
+                                val id = vm.apps
+                                    .filter { it.owner == me.username && it.name == nameSnap }
+                                    .maxByOrNull { it.created }?.id
+                                if (id != null) {
+                                    scope.launch {
+                                        try {
+                                            MetaRepo.save(id, metaSnap, me.id, bannerSnap)
+                                        } catch (e: Exception) {
+                                            vm.message = e.message ?: "Страница приложения не сохранена"
+                                        }
+                                    }
+                                }
+                            }
                         }
                     }
                 },

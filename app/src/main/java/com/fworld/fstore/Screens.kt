@@ -19,13 +19,16 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.BarChart
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
+import androidx.compose.material.icons.filled.Forum
 import androidx.compose.material.icons.filled.InstallMobile
+import androidx.compose.material.icons.filled.Link
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Sort
 import androidx.compose.material.icons.filled.Storefront
@@ -39,6 +42,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -61,7 +65,7 @@ fun HomeScreen(vm: StoreVM, sub: Int, onOpen: (String) -> Unit) {
         vm.reviews.groupBy { it.appId }.mapValues { e -> e.value.sumOf { it.stars }.toDouble() / e.value.size }
     }
 
-    val list = remember(vm.apps, sub, query, favOnly, Favorites.ids, AppPrefs.sort, AppPrefs.hideUnverified, ratings) {
+    val list = remember(vm.apps, sub, query, favOnly, Favorites.ids, AppPrefs.sort, AppPrefs.hideUnverified, ratings, MetaRepo.map) {
         val q = query.trim().lowercase()
         val base = vm.apps.filter {
             // Приложения с бейджем #fworld видны и в своей вкладке, и в «Проверенных»/«Все».
@@ -72,11 +76,14 @@ fun HomeScreen(vm: StoreVM, sub: Int, onOpen: (String) -> Unit) {
                 else -> it.status == "pending"
             }
             val okFav = !favOnly || it.id in Favorites.ids
+            val meta = MetaRepo.of(it.id)
             val okQuery = q.isBlank() ||
                 it.name.lowercase().contains(q) ||
                 it.shortDesc.lowercase().contains(q) ||
                 it.desc.lowercase().contains(q) ||
-                it.owner.lowercase().contains(q)
+                it.owner.lowercase().contains(q) ||
+                meta.subcategory.lowercase().contains(q) ||
+                meta.tags.any { t -> t.contains(q.trimStart('#')) }
             inTab && okFav && okQuery
         }
         when (AppPrefs.sort) {
@@ -138,7 +145,7 @@ fun HomeScreen(vm: StoreVM, sub: Int, onOpen: (String) -> Unit) {
                 value = query,
                 onValueChange = { query = it },
                 modifier = Modifier.weight(1f),
-                placeholder = { Text("Поиск", style = MaterialTheme.typography.bodyMedium) },
+                placeholder = { Text("Поиск: название, тег, разработчик", style = MaterialTheme.typography.bodyMedium) },
                 leadingIcon = { Icon(Icons.Default.Search, null) },
                 trailingIcon = {
                     if (query.isNotBlank()) {
@@ -275,7 +282,14 @@ private fun RecentRow(list: List<AppItem>, onOpen: (String) -> Unit) {
 }
 
 @Composable
-fun AppDetail(vm: StoreVM, id: String, onBack: () -> Unit, onUpdate: (String) -> Unit) {
+fun AppDetail(
+    vm: StoreVM,
+    id: String,
+    onBack: () -> Unit,
+    onUpdate: (String) -> Unit,
+    onForum: (String) -> Unit = {},
+    onStats: () -> Unit = {},
+) {
     val a = vm.apps.find { it.id == id }
     if (a == null) {
         LaunchedEffect(Unit) { onBack() }
@@ -287,6 +301,8 @@ fun AppDetail(vm: StoreVM, id: String, onBack: () -> Unit, onUpdate: (String) ->
     val owner = vm.users.find { it.username == a.owner }
     val revs = vm.reviews.filter { it.appId == a.id }.sortedByDescending { it.time }
     val ctx = LocalContext.current
+    val uri = LocalUriHandler.current
+    val meta = MetaRepo.of(a.id)
     var confirmDelete by remember { mutableStateOf(false) }
     var replyFor by remember { mutableStateOf<Review?>(null) }
     var stars by remember { mutableStateOf(0) }
@@ -315,6 +331,10 @@ fun AppDetail(vm: StoreVM, id: String, onBack: () -> Unit, onUpdate: (String) ->
             contentPadding = PaddingValues(16.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
+            // Баннер приложения (если разработчик его загрузил).
+            if (owner != null) {
+                item { Banner(appBannerPath(owner.id, a.id), a.updated, 150.dp, fallback = false) }
+            }
             item {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     AppIcon(a, 96.dp)
@@ -365,6 +385,23 @@ fun AppDetail(vm: StoreVM, id: String, onBack: () -> Unit, onUpdate: (String) ->
             if (owner != null) {
                 val ub = userBadges(owner, vm.badges)
                 if (ub.isNotEmpty()) item { BadgeRow(ub) }
+            }
+            // Категория, подкатегория и теги.
+            if (meta.category == "game" || meta.subcategory.isNotBlank() || meta.tags.isNotEmpty()) {
+                item {
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        Tag(categoryLabel(meta.category), MaterialTheme.colorScheme.primaryContainer, MaterialTheme.colorScheme.onPrimaryContainer)
+                        if (meta.subcategory.isNotBlank()) {
+                            Tag(meta.subcategory, MaterialTheme.colorScheme.secondaryContainer, MaterialTheme.colorScheme.onSecondaryContainer)
+                        }
+                        meta.tags.forEach { t ->
+                            Tag("#$t", MaterialTheme.colorScheme.surfaceContainerHighest, MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
+                }
             }
             if (a.status != "approved") {
                 item {
@@ -433,7 +470,35 @@ fun AppDetail(vm: StoreVM, id: String, onBack: () -> Unit, onUpdate: (String) ->
                             }
                         }
                     }
+                    // Ссылка разработчика (например, канал в Telegram).
+                    if (meta.link.isNotBlank()) {
+                        OutlinedButton(onClick = { uri.openUri(meta.link) }, modifier = Modifier.fillMaxWidth()) {
+                            Icon(Icons.Default.Link, null)
+                            Spacer(Modifier.width(8.dp))
+                            Text(
+                                android.net.Uri.parse(meta.link).host ?: meta.link,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                        Text(
+                            "Ссылка добавлена разработчиком и не проверяется fStore.",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    // Форум приложения: идеи, баги, вопросы разработчику.
+                    FilledTonalButton(onClick = { onForum(a.id) }, modifier = Modifier.fillMaxWidth()) {
+                        Icon(Icons.Default.Forum, null)
+                        Spacer(Modifier.width(8.dp))
+                        Text("Форум: идеи, баги, вопросы")
+                    }
                     if (isOwner) {
+                        FilledTonalButton(onClick = onStats, modifier = Modifier.fillMaxWidth()) {
+                            Icon(Icons.Default.BarChart, null)
+                            Spacer(Modifier.width(8.dp))
+                            Text("Статистика приложения")
+                        }
                         FilledTonalButton(onClick = { onUpdate(a.id) }, modifier = Modifier.fillMaxWidth()) {
                             Icon(Icons.Default.Update, null)
                             Spacer(Modifier.width(8.dp))
