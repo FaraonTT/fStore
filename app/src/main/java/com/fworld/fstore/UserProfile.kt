@@ -2,10 +2,12 @@
 
 package com.fworld.fstore
 
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.*
@@ -15,7 +17,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 
-/** Публичная страница другого пользователя: аватарка, имя, бейджи, описание и его приложения. */
+/** Публичная страница другого пользователя: баннер, аватарка, имя, бейджи, описание и его приложения. */
 @Composable
 fun UserProfileScreen(vm: StoreVM, username: String, onBack: () -> Unit, onOpenApp: (String) -> Unit) {
     val u = vm.users.find { it.username == username }
@@ -48,8 +50,19 @@ fun UserProfileScreen(vm: StoreVM, username: String, onBack: () -> Unit, onOpenA
         ) {
             item {
                 Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-                    Avatar(u, 112.dp, Modifier.clickable { showAvatar = true })
-                    Spacer(Modifier.height(12.dp))
+                    // Баннер профиля; аватарка немного заходит на него снизу.
+                    Box(Modifier.fillMaxWidth()) {
+                        Banner(profileBannerPath(u.id), u.updated, 150.dp)
+                        Avatar(
+                            u, 112.dp,
+                            Modifier
+                                .align(Alignment.BottomCenter)
+                                .offset(y = 56.dp)
+                                .border(4.dp, MaterialTheme.colorScheme.background, CircleShape)
+                                .clickable { showAvatar = true },
+                        )
+                    }
+                    Spacer(Modifier.height(68.dp))
                     // Здесь имя не кликабельно — мы уже на странице пользователя.
                     CompositionLocalProvider(LocalOpenUser provides null) {
                         NameLine(u, style = MaterialTheme.typography.headlineSmall)
