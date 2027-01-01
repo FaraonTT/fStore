@@ -165,6 +165,7 @@ fun FStoreApp(vm: StoreVM, dark: Boolean) {
     var profile by rememberSaveable { mutableStateOf(false) }
     var downloads by rememberSaveable { mutableStateOf(false) }
     var moderator by rememberSaveable { mutableStateOf(false) }
+    var devStats by rememberSaveable { mutableStateOf(false) }
     var egg by rememberSaveable { mutableStateOf(false) }
     var viewUser by rememberSaveable { mutableStateOf<String?>(null) }
     // Куда вернуться из страницы пользователя: на приложение, с которого пришли.
@@ -290,6 +291,7 @@ fun FStoreApp(vm: StoreVM, dark: Boolean) {
                     egg -> "egg"
                     admin -> "admin"
                     moderator -> "moderator"
+                    devStats -> "devStats"
                     profile -> "profile"
                     viewUser != null -> "user:$viewUser"
                     downloads -> "downloads"
@@ -320,6 +322,12 @@ fun FStoreApp(vm: StoreVM, dark: Boolean) {
                             AdminScreen(vm) { admin = false }
                         }
                         k == "moderator" -> ModeratorScreen(vm) { moderator = false }
+                        k == "devStats" -> DevStatsScreen(
+                            vm = vm,
+                            onBack = { devStats = false },
+                            onOpenApp = { devStats = false; detail = it },
+                            onForum = { devStats = false },
+                        )
                         k.startsWith("user:") -> UserProfileScreen(
                             vm = vm,
                             username = k.removePrefix("user:"),
@@ -332,6 +340,7 @@ fun FStoreApp(vm: StoreVM, dark: Boolean) {
                             onUpload = { uploadTarget = null; profile = false; tab = 2 },
                             onAdmin = { admin = true },
                             onModerator = { moderator = true },
+                            onStats = { devStats = true },
                         )
                         k == "downloads" -> DownloadsScreen(vm) { downloads = false }
                         k.startsWith("detail:") -> AppDetail(
