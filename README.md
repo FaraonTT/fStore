@@ -3,8 +3,15 @@
 Бэкенд — Supabase (Auth + Postgres/RLS + Storage). Секретов в приложении нет: в APK только публичный publishable key.
 
 ## Настройка
-1. Supabase → SQL Editor: выполнить схему (001) и `supabase/migrations/002_music_notices_hardening.sql`.
+1. Supabase → SQL Editor: выполнить схему (001), затем по порядку `supabase/migrations/002_music_notices_hardening.sql` и `supabase/migrations/003_forum_meta.sql`.
+   Миграция 003 включает форум приложений, ссылку/категорию/теги на странице приложения и график скачиваний по дням. Без неё приложение работает, но этих функций не будет.
 2. Authentication → Providers → Email: **Confirm email = OFF**; включить CAPTCHA/лимиты. Если регистрация отклоняет домен — задать свой `AUTH_DOMAIN` (GitHub Variables/Secrets).
 3. Владелец: `update public.profiles set role='owner' where username='ВАШ_НИК';`
 4. GitHub → Settings → Secrets: `KEYSTORE_B64`, `KS_PASS` (новые!), необязательно `SUPABASE_URL`, `SUPABASE_KEY`, `AUTH_DOMAIN`.
 5. Никогда не добавляйте `service_role` / `sb_secret_` ключи в приложение или репозиторий. Старый `FSTORE_TOKEN` отозвать.
+
+## Что где в приложении
+- **Профиль** — вкладка в доке: баннер, аватарка, «Статистика, отзывы и форум», мои приложения. **Настройки** — шестерёнка в правом верхнем углу.
+- **Статистика** — скачивания (всего, за 7 дней, график за 14 дней), оценки, кто и что написал в отзывах, открытые темы форума.
+- **Форум** — у каждого приложения: идеи, баги и вопросы разработчику; чат внутри темы.
+- **Загрузить** — категория, подкатегория, теги, ссылка (например, Telegram-канал) и баннер.
