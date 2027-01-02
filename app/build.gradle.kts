@@ -21,8 +21,8 @@ android {
         applicationId = "com.fworld.fstore"
         minSdk = 26
         targetSdk = 35
-        versionCode = 15
-        versionName = "1.5"
+        versionCode = 16
+        versionName = "1.6"
 
         // Публичные значения (publishable key безопасен для APK; секретных ключей здесь быть не должно)
         buildConfigField("String", "SUPABASE_URL", bc("SUPABASE_URL", "https://odmfybxgknmatndjhlpx.supabase.co"))
