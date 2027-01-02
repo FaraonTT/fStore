@@ -145,13 +145,15 @@ class MainActivity : ComponentActivity() {
 
 private class DockDef(val label: String, val icons: List<ImageVector>)
 
-// Вкладки: 0 — приложения и игры, 1 — музыка, 2 — загрузка, 3 — настройки.
+// Вкладки: 0 — приложения и игры, 1 — музыка, 2 — загрузка, 3 — профиль. Настройки — кнопка справа сверху.
 private val DOCK_ITEMS: List<DockDef> = listOf(
     DockDef("Приложения", listOf(Icons.Default.Apps, Icons.Default.SportsEsports)),
     DockDef("Музыка", listOf(Icons.Default.MusicNote)),
     DockDef("Загрузить", listOf(Icons.Default.CloudUpload)),
-    DockDef("Настройки", listOf(Icons.Default.Settings)),
+    DockDef("Профиль", listOf(Icons.Default.Person)),
 )
+
+private const val PROFILE_TAB = 3
 
 private fun tabIndex(key: String): Int? = if (key.startsWith("tab:")) key.removePrefix("tab:").toIntOrNull() else null
 
@@ -159,12 +161,15 @@ private fun tabIndex(key: String): Int? = if (key.startsWith("tab:")) key.remove
 fun FStoreApp(vm: StoreVM, dark: Boolean) {
     var tab by rememberSaveable { mutableStateOf(0) }
     // Вкладка каталога (#fworld / Проверенные / Все / Непроверенные) живёт в плавающей панели над доком.
-    var homeSub by rememberSaveable { mutableStateOf(vm.homeTab + 1) }
+    // По умолчанию открывается вкладка из настроек — изначально #fworld.
+    var homeSub by rememberSaveable { mutableStateOf(vm.homeTab) }
     var detail by rememberSaveable { mutableStateOf<String?>(null) }
     var admin by rememberSaveable { mutableStateOf(false) }
-    var profile by rememberSaveable { mutableStateOf(false) }
+    var settings by rememberSaveable { mutableStateOf(false) }
     var downloads by rememberSaveable { mutableStateOf(false) }
     var moderator by rememberSaveable { mutableStateOf(false) }
+    var stats by rememberSaveable { mutableStateOf(false) }
+    var forumApp by rememberSaveable { mutableStateOf<String?>(null) }
     var devStats by rememberSaveable { mutableStateOf(false) }
     var egg by rememberSaveable { mutableStateOf(false) }
     var viewUser by rememberSaveable { mutableStateOf<String?>(null) }
@@ -190,6 +195,8 @@ fun FStoreApp(vm: StoreVM, dark: Boolean) {
 
     // Счётчик скачиваний: читаем при загрузке каталога и при смене аккаунта.
     LaunchedEffect(vm.apps, vm.me) { DownloadStats.load(vm.me?.username) }
+    // Ссылка, категория и теги приложений (отдельные колонки, см. миграцию 003).
+    LaunchedEffect(vm.apps) { MetaRepo.refresh() }
     // Сообщения от модерации: показываем уведомлением, когда приложение открыто.
     LaunchedEffect(vm.apps, vm.me) { if (vm.me != null) runCatching { NoticeWatch.check(ctx) } }
 
@@ -198,7 +205,8 @@ fun FStoreApp(vm: StoreVM, dark: Boolean) {
     LaunchedEffect(link, vm.apps, vm.loading) {
         val t = link ?: return@LaunchedEffect
         fun reset() {
-            egg = false; admin = false; moderator = false; profile = false
+            egg = false; admin = false; moderator = false; settings = false
+            stats = false; forumApp = null
             viewUser = null; userBackDetail = null; downloads = false; detail = null
         }
         when {
@@ -233,20 +241,25 @@ fun FStoreApp(vm: StoreVM, dark: Boolean) {
             vm.message = null
         }
     }
-    BackHandler(enabled = egg || admin || moderator || viewUser != null || detail != null || profile || downloads) {
+    BackHandler(
+        enabled = egg || admin || moderator || settings || viewUser != null || forumApp != null || stats || detail != null || downloads,
+    ) {
         when {
             egg -> egg = false
             admin -> admin = false
             moderator -> moderator = false
+            settings -> settings = false
             viewUser != null -> { viewUser = null; detail = userBackDetail; userBackDetail = null }
+            forumApp != null -> forumApp = null
+            stats -> stats = false
             detail != null -> detail = null
-            profile -> profile = false
             downloads -> downloads = false
         }
     }
 
     // Док виден только на основных вкладках, на вложенных экранах он уезжает вниз.
-    val onTab = !egg && !admin && !moderator && viewUser == null && detail == null && !profile && !downloads
+    val onTab = !egg && !admin && !moderator && !settings && viewUser == null && forumApp == null && !stats &&
+        detail == null && !downloads
     val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     val dockPad = if (onTab) (if (tab == 0) 144.dp else 88.dp) + navBottom else 0.dp
 
@@ -272,7 +285,10 @@ fun FStoreApp(vm: StoreVM, dark: Boolean) {
         LocalUriHandler provides uriHandler,
         LocalOpenUser provides { u: String ->
             if (vm.me?.username == u) {
-                profile = true
+                // Свой профиль — это вкладка «Профиль».
+                settings = false; stats = false; forumApp = null; viewUser = null; userBackDetail = null
+                detail = null; downloads = false
+                tab = PROFILE_TAB
             } else {
                 userBackDetail = detail
                 detail = null
@@ -291,9 +307,12 @@ fun FStoreApp(vm: StoreVM, dark: Boolean) {
                     egg -> "egg"
                     admin -> "admin"
                     moderator -> "moderator"
+                    settings -> "settings"
                     devStats -> "devStats"
                     profile -> "profile"
                     viewUser != null -> "user:$viewUser"
+                    forumApp != null -> "forum:$forumApp"
+                    stats -> "stats"
                     downloads -> "downloads"
                     detail != null -> "detail:$detail"
                     else -> "tab:$tab"
@@ -322,6 +341,11 @@ fun FStoreApp(vm: StoreVM, dark: Boolean) {
                             AdminScreen(vm) { admin = false }
                         }
                         k == "moderator" -> ModeratorScreen(vm) { moderator = false }
+                        k == "settings" -> SettingsScreen(
+                            vm = vm,
+                            onProfile = { settings = false; tab = PROFILE_TAB },
+                            onDownloads = { downloads = true },
+                            onEgg = { egg = true },
                         k == "devStats" -> DevStatsScreen(
                             vm = vm,
                             onBack = { devStats = false },
@@ -334,8 +358,16 @@ fun FStoreApp(vm: StoreVM, dark: Boolean) {
                             onBack = { viewUser = null; detail = userBackDetail; userBackDetail = null },
                             onOpenApp = { viewUser = null; userBackDetail = null; detail = it },
                         )
-                        k == "profile" -> ProfileScreen(
+                        k.startsWith("forum:") -> ForumScreen(
                             vm = vm,
+                            appId = k.removePrefix("forum:"),
+                            onBack = { forumApp = null },
+                        )
+                        k == "stats" -> DevStatsScreen(
+                            vm = vm,
+                            onBack = { stats = false },
+                            onOpenApp = { stats = false; detail = it },
+                            onForum = { forumApp = it },
                             onOpenApp = { profile = false; detail = it },
                             onUpload = { uploadTarget = null; profile = false; tab = 2 },
                             onAdmin = { admin = true },
@@ -352,6 +384,8 @@ fun FStoreApp(vm: StoreVM, dark: Boolean) {
                                 detail = null
                                 tab = 2
                             },
+                            onForum = { forumApp = it },
+                            onStats = { stats = true },
                         )
                         k == "tab:0" -> HomeScreen(vm, homeSub) { detail = it }
                         k == "tab:1" -> MusicScreen(vm)
@@ -359,28 +393,30 @@ fun FStoreApp(vm: StoreVM, dark: Boolean) {
                             vm = vm,
                             target = uploadTarget,
                             onTarget = { uploadTarget = it },
-                            onGoProfile = { profile = true },
+                            onGoProfile = { tab = PROFILE_TAB },
                         )
-                        else -> SettingsScreen(
+                        else -> ProfileScreen(
                             vm = vm,
-                            onProfile = { profile = true },
-                            onDownloads = { downloads = true },
-                            onEgg = { egg = true },
+                            onOpenApp = { detail = it },
+                            onUpload = { uploadTarget = null; tab = 2 },
+                            onAdmin = { admin = true },
+                            onModerator = { moderator = true },
+                            onStats = { stats = true },
                         )
                     }
                 }
 
-                // Профиль — кнопка в правом верхнем углу.
+                // Настройки — кнопка в правом верхнем углу.
                 AnimatedVisibility(
                     visible = onTab,
                     modifier = Modifier.align(Alignment.TopEnd),
                     enter = if (anim) fadeIn() + scaleIn(initialScale = 0.6f) else EnterTransition.None,
                     exit = if (anim) fadeOut() + scaleOut(targetScale = 0.6f) else ExitTransition.None,
                 ) {
-                    ProfileButton(vm.me) { profile = true }
+                    SettingsButton { settings = true }
                 }
 
-                // Загрузки — на главной, слева от профиля.
+                // Загрузки — на главной, слева от настроек.
                 AnimatedVisibility(
                     visible = onTab && tab == 0,
                     modifier = Modifier.align(Alignment.TopEnd),
@@ -393,7 +429,8 @@ fun FStoreApp(vm: StoreVM, dark: Boolean) {
                 // «Поделиться» на странице приложения: ссылка, которая открывает его прямо в fStore.
                 val shareTarget = detail?.let { id -> vm.apps.find { it.id == id } }
                 AnimatedVisibility(
-                    visible = shareTarget != null && !egg && !admin && !moderator && !profile && viewUser == null && !downloads,
+                    visible = shareTarget != null && !egg && !admin && !moderator && !settings && viewUser == null &&
+                        forumApp == null && !stats && !downloads,
                     modifier = Modifier.align(Alignment.TopEnd),
                     enter = if (anim) fadeIn() + scaleIn(initialScale = 0.6f) else EnterTransition.None,
                     exit = if (anim) fadeOut() + scaleOut(targetScale = 0.6f) else ExitTransition.None,
@@ -401,14 +438,14 @@ fun FStoreApp(vm: StoreVM, dark: Boolean) {
                     CircleAction(endPad = 12.dp, topPad = 10.dp, desc = "Поделиться") { shareTarget?.let { shareApp(ctx, it) } }
                 }
 
-                // В профиле на том же месте — кнопка «закрыть» (у остальных вложенных экранов своя стрелка назад).
+                // В настройках на том же месте — кнопка «закрыть» (у остальных вложенных экранов своя стрелка назад).
                 AnimatedVisibility(
-                    visible = profile && !admin && !moderator,
+                    visible = settings && !admin && !moderator,
                     modifier = Modifier.align(Alignment.TopEnd),
                     enter = if (anim) fadeIn() + scaleIn(initialScale = 0.6f) else EnterTransition.None,
                     exit = if (anim) fadeOut() + scaleOut(targetScale = 0.6f) else ExitTransition.None,
                 ) {
-                    CloseButton { profile = false }
+                    CloseButton { settings = false }
                 }
 
                 // Плавающий док.
@@ -448,8 +485,9 @@ fun FStoreApp(vm: StoreVM, dark: Boolean) {
     }
 }
 
+/** Настройки: шестерёнка в правом верхнем углу (профиль теперь отдельная вкладка дока). */
 @Composable
-private fun ProfileButton(me: User?, onClick: () -> Unit) {
+private fun SettingsButton(onClick: () -> Unit) {
     Surface(
         shape = CircleShape,
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
@@ -464,16 +502,12 @@ private fun ProfileButton(me: User?, onClick: () -> Unit) {
             .clickable(onClick = onClick),
     ) {
         Box(contentAlignment = Alignment.Center) {
-            if (me != null) {
-                Avatar(me, 40.dp)
-            } else {
-                Icon(Icons.Default.Person, "Профиль", tint = MaterialTheme.colorScheme.primary)
-            }
+            Icon(Icons.Default.Settings, "Настройки", tint = MaterialTheme.colorScheme.primary)
         }
     }
 }
 
-/** Круглая кнопка в правом верхнем углу (в том же стиле, что и профиль). */
+/** Круглая кнопка в правом верхнем углу (в том же стиле, что и настройки). */
 @Composable
 private fun CircleAction(endPad: Dp, topPad: Dp, desc: String, onClick: () -> Unit) {
     Surface(
@@ -512,7 +546,7 @@ private fun CloseButton(onClick: () -> Unit) {
             .clickable(onClick = onClick),
     ) {
         Box(contentAlignment = Alignment.Center) {
-            Icon(Icons.Default.Close, "Закрыть профиль", tint = MaterialTheme.colorScheme.primary)
+            Icon(Icons.Default.Close, "Закрыть настройки", tint = MaterialTheme.colorScheme.primary)
         }
     }
 }
