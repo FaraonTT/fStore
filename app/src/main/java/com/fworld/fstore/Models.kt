@@ -122,8 +122,6 @@ data class PendingUpdate(
     }
 }
 
-/** Список строк из JSON-массива (null → пусто). */
-fun JSONArray?.strings(): List<String> = if (this == null) emptyList() else (0 until length()).map { getString(it) }
 
 data class AppItem(
     val id: String,

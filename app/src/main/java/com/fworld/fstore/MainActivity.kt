@@ -170,6 +170,7 @@ fun FStoreApp(vm: StoreVM, dark: Boolean) {
     var moderator by rememberSaveable { mutableStateOf(false) }
     var stats by rememberSaveable { mutableStateOf(false) }
     var forumApp by rememberSaveable { mutableStateOf<String?>(null) }
+    var devStats by rememberSaveable { mutableStateOf(false) }
     var egg by rememberSaveable { mutableStateOf(false) }
     var viewUser by rememberSaveable { mutableStateOf<String?>(null) }
     // Куда вернуться из страницы пользователя: на приложение, с которого пришли.
@@ -307,6 +308,8 @@ fun FStoreApp(vm: StoreVM, dark: Boolean) {
                     admin -> "admin"
                     moderator -> "moderator"
                     settings -> "settings"
+                    devStats -> "devStats"
+                    profile -> "profile"
                     viewUser != null -> "user:$viewUser"
                     forumApp != null -> "forum:$forumApp"
                     stats -> "stats"
@@ -343,6 +346,11 @@ fun FStoreApp(vm: StoreVM, dark: Boolean) {
                             onProfile = { settings = false; tab = PROFILE_TAB },
                             onDownloads = { downloads = true },
                             onEgg = { egg = true },
+                        k == "devStats" -> DevStatsScreen(
+                            vm = vm,
+                            onBack = { devStats = false },
+                            onOpenApp = { devStats = false; detail = it },
+                            onForum = { devStats = false },
                         )
                         k.startsWith("user:") -> UserProfileScreen(
                             vm = vm,
@@ -360,6 +368,11 @@ fun FStoreApp(vm: StoreVM, dark: Boolean) {
                             onBack = { stats = false },
                             onOpenApp = { stats = false; detail = it },
                             onForum = { forumApp = it },
+                            onOpenApp = { profile = false; detail = it },
+                            onUpload = { uploadTarget = null; profile = false; tab = 2 },
+                            onAdmin = { admin = true },
+                            onModerator = { moderator = true },
+                            onStats = { devStats = true },
                         )
                         k == "downloads" -> DownloadsScreen(vm) { downloads = false }
                         k.startsWith("detail:") -> AppDetail(
